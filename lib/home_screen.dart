@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 class MyHomePage extends StatefulWidget {
@@ -9,12 +10,25 @@ class MyHomePage extends StatefulWidget {
 }
 
 class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+  final List<Student> _studentList = [];
+  bool _inProgress = false;
 
-  void _incrementCounter() {
-    setState(() {
-      _counter++;
-    });
+  @override
+  void initState() {
+    super.initState();
+    //_getAllStudents();
+  }
+
+  Future<void> _getAllStudents() async {
+    _inProgress = true;
+    setState(() {});
+    _studentList.clear();
+    final snapshots = await FirebaseFirestore.instance.collection('students').get();
+    for (QueryDocumentSnapshot<Map<String, dynamic>> doc in snapshots.docs) {
+      _studentList.add(Student(id: doc.id, name: doc.get('name'), rollNumber: doc.get('rollNumber'), course: doc.get('course')));
+    }
+    _inProgress = false;
+    setState(() {});
   }
 
   @override
@@ -22,19 +36,49 @@ class _MyHomePageState extends State<MyHomePage> {
     return Scaffold(
       appBar: AppBar(backgroundColor: Theme.of(context).colorScheme.inversePrimary, title: Text(widget.title)),
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
-            const Text('You have pushed the button this many times:'),
-            Text('$_counter', style: Theme.of(context).textTheme.headlineMedium),
-          ],
+        child: StreamBuilder<QuerySnapshot>(
+          stream: FirebaseFirestore.instance.collection('students').snapshots(),
+          builder: (context, snapshots) {
+            if (snapshots.connectionState == ConnectionState.waiting) {
+              return Center(child: CircularProgressIndicator());
+            }
+            if (snapshots.hasError) {
+              return Center(child: Text(snapshots.error.toString()));
+            }
+            if (!snapshots.hasData) {
+              return Center(child: Text('No data found'));
+            }
+
+            final studentList = snapshots.data!.docs;
+            return ListView.builder(
+              itemCount: studentList.length,
+              itemBuilder: (context, index) {
+                final student = studentList[index];
+                return ListTile(
+                  leading: CircleAvatar(backgroundColor: Colors.grey, radius: 20),
+                  title: Text(student['name']),
+                  subtitle: Text('Course: ${student['course']}'),
+                  trailing: Text(student['rollNumber'].toString()),
+                );
+              },
+            );
+          },
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ), // This trailing comma makes auto-formatting nicer for build methods.
+      // floatingActionButton: FloatingActionButton(
+      //   onPressed: () {},
+      //   tooltip: 'Add',
+      //   child: const Icon(Icons.add),
+      // ), // This trailing comma makes auto-formatting nicer for build methods.
     );
   }
+}
+
+class Student {
+  final String id;
+  final String name;
+  final int rollNumber;
+  final String course;
+
+  Student({required this.id, required this.name, required this.rollNumber, required this.course});
 }
